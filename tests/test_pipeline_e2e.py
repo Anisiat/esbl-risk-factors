@@ -11,6 +11,9 @@ from esbl_rf.steps import MODEL_OUTPUTS, STEPS
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "synthetic"))
 from generate import generate  # noqa: E402
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from check_prophylaxis_capture import run_checks  # noqa: E402
+
 
 @pytest.fixture
 def run_cfg(cfg, tmp_path):
@@ -49,6 +52,9 @@ def test_full_run_produces_every_checkpoint(run_cfg):
     assert temp.between(30, 45).all() and len(temp) > len(clin) / 2   # Fahrenheit value dropped
     assert clin["crp"].notna().any() and clin["crp"].isna().any()
     assert clin["in_hosp_mortality"].sum() > 0
+
+    report = run_checks(run_cfg)                       # prophylaxis capture checks run on the outputs
+    assert "1. No recorded prophylaxis by specialty" in report and "5. Surgeries with no recorded" in report
 
     out = pd.read_csv(interim / "episode_exposures.csv")
     assert len(out) > 20

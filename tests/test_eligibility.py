@@ -94,6 +94,23 @@ def test_rectal_site_is_excluded(cfg):
     assert exclude_screening_samples(df, cfg)["lab_test_id"].tolist() == [1]
 
 
-def test_missing_code_and_site_are_not_screening(cfg):
-    df = frame(sample("2020-01-10", culture_code=None, site=None))
+def test_missing_code_and_site_is_excluded_as_unspecified(cfg):
+    df = frame(sample("2020-01-10", culture_code=None, site=None), sample("2020-01-10"))
+    assert exclude_screening_samples(df, cfg)["lab_test_id"].tolist() == [1]
+
+
+@pytest.mark.parametrize("site", ["recs", " Groin ", "perineum", "nose swab", "throat swab", "swab", "none", ""])
+def test_uncoded_screen_or_vague_site_is_excluded(cfg, site):
+    df = frame(sample("2020-01-10", culture_code=None, site=site), sample("2020-01-10"))
+    assert exclude_screening_samples(df, cfg)["lab_test_id"].tolist() == [1]
+
+
+@pytest.mark.parametrize("code", [None, "none", ""])
+def test_uncoded_sample_with_a_real_site_is_kept(cfg, code):
+    df = frame(sample("2020-01-10", culture_code=code, site="urine"), sample("2020-01-10", culture_code=code, site="leg r"))
+    assert len(exclude_screening_samples(df, cfg)) == 2
+
+
+def test_coded_sample_with_a_screen_site_is_kept(cfg):
+    df = frame(sample("2020-01-10", culture_code="woucul", site="groin"))
     assert len(exclude_screening_samples(df, cfg)) == 1

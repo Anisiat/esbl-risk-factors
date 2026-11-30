@@ -22,6 +22,11 @@ sample_eligibility:
   screening:
     culture_codes: [crocul, itucul, rgns, xincul]
     rectal_sites: [rectal swab, rectum, rectal]
+    # CHANGE vs manuscript (decided 2026-11-30): a sample with NO culture code (its lab test has
+    # only susceptibility rows, so no culture order or culture type) whose site is a carriage-screen
+    # site or too vague to classify is excluded too. Exact site match; a missing site counts as 'none'.
+    # Coded samples with these sites (e.g. a groin wound swab) are kept.
+    uncoded_sites: [recs, groin, perineum, perineal swab, nose, nose swab, nostril, throat, throat swab, swab, none]
 
 # Specimen site grouping (ported from the manuscript's group_specimen_site). Site and culture
 # type are lower-cased, '-' and '/' become spaces, then the first group whose pattern matches
@@ -38,14 +43,15 @@ sites:
     - {label: tissue/biopsy, pattern: '\btissue\b|\bbiopsy\b|\bbone\b'}
     # 'port' = implanted port; '(?!\s*site)' keeps a laparoscopic 'port site' out of devices.
     - {label: tips_devices, pattern: '\btips\b|\btip\b|\bdevices\b|\bcatheter\b|\bport\b(?!\s*site)'}
-    - {label: genital, pattern: '\bvagina\b|\bvaginal\b|\bhvs\b|\blvs\b|\bvulva\b|\bvulval\b|\bpenile\b|\biucd\b|\bintrauterine\b'}
+    - {label: genital, pattern: '\bvagina\b|\bvaginal\b|\bhvs\b|\blvs\b|\bvulva\b|\bvulval\b|\bpenile\b|\biucd\b|\bintrauterine\b|\bpenis\b|\bglans\b|\bbartholin\b'}
     # Body-location words come LAST, so a recognised specimen type wins: 'abdominal drain' ->
     # drain, 'abdominal tissue' -> tissue/biopsy, 'endotracheal tube tip' -> tips_devices; only a
     # location with no specimen type (e.g. 'abdomen', or 'back' with no culture type) falls through.
     # Decided 2026-11-27: swabs labelled only with a skin location are wound swabs.
     - {label: sputum, pattern: '\bendotracheal\b|\btracheostomy\b'}
     - {label: drain, pattern: '\bbiliary\b|\baspirate\b'}
-    - {label: wound, pattern: '\babdomen\b|\babdominal\b|\bback\b|\bneck\b|\bchest\b|\bbreast\b|\btoe\b|\bfoot\b|\bshin\b|\bsacral\b|\bsacrum\b|\bumbilicus\b|\bumbilical\b|\bstoma\b'}
+    - {label: tips_devices, pattern: '\bdevice\b|\bstent\b'}   # after genital, so an IUCD stays genital
+    - {label: wound, pattern: '\babdomen\b|\babdominal\b|\bback\b|\bneck\b|\bchest\b|\bbreast\b|\btoe\b|\bfoot\b|\bshin\b|\bsacral\b|\bsacrum\b|\bumbilicus\b|\bumbilical\b|\bstoma\b|\bleg\b|\bthigh\b|\btibia\b|\barm\b|\bhip\b|\bwrist\b|\bbuttock\b'}
   # Episode site = the first of these present among the episode's samples. Episodes whose
   # samples are all 'other' are kept (decided 2026-11-27); in the models 'other' is an
   # adjustment (nuisance) level, and sparse levels such as genital merge into it.
@@ -492,7 +498,7 @@ labels:
     proteus mirabilis: P. mirabilis
     blood: Blood
     drain: Drain
-    genital: Genital (vaginal)
+    genital: Genital
     sputum: Sputum
     tips_devices: Tips/devices
     tissue/biopsy: Tissue/biopsy
@@ -504,7 +510,7 @@ labels:
     aminoglycoside-based: Aminoglycoside-based
     limited_enterobact_activity: Limited Enterobacterales activity
     other_broad_spectrum_gram_negative_active: Broad-spectrum Gram-negative active
-    no_prophylaxis: No prophylaxis
+    no_prophylaxis: No recorded prophylaxis
     "1-2": "1–2"
     ">=3": "≥3"
 

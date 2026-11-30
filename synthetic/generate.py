@@ -112,6 +112,8 @@ def generate(out_dir: Path | str, n_patients: int = 80, seed: int = 1) -> dict[s
             add_sample(subject, spell, adm, dis, age, imd, first + pd.Timedelta(days=20), organism, site, "esbl")
         if rng.random() < 0.1:   # screening swab
             add_sample(subject, spell, adm, dis, age, imd, first, organism, ("rectal swab", "screen"), "esbl", code="rgns")
+            # uncoded screen (lab test with only susceptibility rows): no culture code or type
+            add_sample(subject, spell, adm, dis, age, imd, first, organism, ("groin", None), "esbl", code=None)
         if rng.random() < 0.1:   # before 48 h
             add_sample(subject, spell, adm, dis, age, imd, adm + pd.Timedelta(hours=12), organism, site, "non")
         if rng.random() < 0.1:   # other specimen site

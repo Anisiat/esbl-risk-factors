@@ -15,6 +15,10 @@ def exclude_screening_samples(samples: pd.DataFrame, cfg: dict) -> pd.DataFrame:
     screen if its lab culture code is in ``sample_eligibility.screening.culture_codes``
     or its site is in ``rectal_sites`` (lower-cased, trimmed). Ported from the
     manuscript's ``split_microbiology_screens``; the code and site lists moved to config.
+
+    CHANGE vs manuscript (decided 2026-11-30): a sample with no culture code whose site
+    is in ``uncoded_sites`` (screen sites such as groin, or vague ones such as 'swab';
+    a missing site counts as 'none') is also excluded, as a screen or unspecified sample.
     """
     cols, screening = cfg["columns"], cfg["sample_eligibility"]["screening"]
     absent = [c for c in (cols["culture_code"], cols["site"]) if c not in samples.columns]
@@ -24,10 +28,16 @@ def exclude_screening_samples(samples: pd.DataFrame, cfg: dict) -> pd.DataFrame:
     def norm(col: str) -> pd.Series:
         return samples[col].astype("string").str.strip().str.lower()
 
-    is_screen = (norm(cols["culture_code"]).isin([c.lower() for c in screening["culture_codes"]])
-                 | norm(cols["site"]).isin([s.lower() for s in screening["rectal_sites"]])).fillna(False).astype(bool)
-    log.info("exclude_screening_samples: %d of %d samples are screens", int(is_screen.sum()), len(samples))
-    return samples[~is_screen].copy()
+    code, site = norm(cols["culture_code"]), norm(cols["site"])
+    is_screen = (code.isin([c.lower() for c in screening["culture_codes"]])
+                 | site.isin([s.lower() for s in screening["rectal_sites"]])).fillna(False).astype(bool)
+    uncoded = code.isna() | code.isin(["", "none"])
+    vague_site = site.fillna("none").replace("", "none").isin([s.lower() for s in screening["uncoded_sites"]])
+    is_uncoded_screen = (uncoded & vague_site & ~is_screen).fillna(False).astype(bool)
+    log.info("exclude_screening_samples: %d of %d samples are screens by code or rectal site; "
+             "%d more have no culture code and a screen or unspecified site",
+             int(is_screen.sum()), len(samples), int(is_uncoded_screen.sum()))
+    return samples[~(is_screen | is_uncoded_screen)].copy()
 
 
 def eligibility_flags(samples: pd.DataFrame, cfg: dict) -> pd.DataFrame:

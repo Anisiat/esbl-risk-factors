@@ -63,7 +63,10 @@ remaining, and is written to `outputs/export/flowchart_counts.csv`.
   the index sample.
 - **Screening samples:** a sample is a non-diagnostic screen if its lab culture
   code is one of `crocul`, `itucul`, `rgns`, `xincul`, or its site is a rectal
-  swab / rectum / rectal. Ported from the manuscript code
+  swab / rectum / rectal. CHANGE (decided 2026-11-30): a sample with no
+  culture code whose site is a carriage-screen site (`recs`, groin, perineum,
+  nose, throat) or too vague to classify (`swab`, `none`, missing) is excluded
+  too (decision 37). Ported from the manuscript code
   (`split_microbiology_screens`); lists in `config.yaml:
   sample_eligibility.screening`. TODO: confirm the code list against the lab's
   current order codes in the SDE.
@@ -513,3 +516,21 @@ VIF, and the variables dropped or collapsed.
     sputum. Unspecified swabs, throat, eye, CSF, nose, mouth, skin and `none` stay
     `other`. Open: `recs`, `groin` and `perineum` may be screening swabs; check
     their culture codes before deciding whether to exclude them as screening.
+37. CHANGE (decided 2026-11-30): screens and unspecified samples with no culture
+    code. In the 2026-11-27 SDE run about 99 of the 113 `other` samples had no
+    culture code and no culture type (their lab test has only susceptibility
+    rows, so `03_microbiology.sql` sets both to NULL), with a much higher ESBL
+    proportion than the real site groups. A sample with no culture code whose
+    site is in `sample_eligibility.screening.uncoded_sites` (exact match:
+    `recs`, groin, perineum, perineal swab, nose, nose swab, nostril, throat,
+    throat swab, `swab`, `none`; a missing site counts as `none`) is excluded at
+    the flowchart step "non-screening samples (screens and unspecified swabs
+    excluded)". Coded samples with the same sites (e.g. a groin wound swab) are
+    kept. Rationale: carriage screens are often grown on ESBL-selective agar, so
+    a positive screen is ESBL almost by design, and a screen is not an
+    infection. Not chosen: adding the manuscript's 11 further screening codes
+    (none occurred in the eligible samples).
+    Same date, site groups: `device` (singular) and `stent` -> tips_devices;
+    `penis`, `glans`, `bartholin` -> genital; limb locations (`leg`, `thigh`,
+    `tibia`, `arm`, `hip`, `wrist`, `buttock`) -> wound (body-location rule of
+    decision 36). Eye, CSF, mouth, skin, prostate, pelvis stay `other`.

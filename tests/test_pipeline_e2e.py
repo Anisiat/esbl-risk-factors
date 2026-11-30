@@ -124,3 +124,19 @@ def test_steps_can_be_rerun_from_checkpoints(run_cfg):
     first = pd.read_csv(run_cfg["paths"]["interim_dir"] / "episode_exposures.csv")
     STEPS["exposures"](run_cfg)
     pd.testing.assert_frame_equal(first, pd.read_csv(run_cfg["paths"]["interim_dir"] / "episode_exposures.csv"))
+
+
+def test_prophylaxis_period_off_runs_the_previous_analysis(run_cfg):
+    """enabled: false puts prophylaxis back in the full-cohort models and drops Table S4."""
+    run_cfg["logistic_regression"]["prophylaxis_period"]["enabled"] = False
+    reset_derivation(run_cfg)
+    for run in STEPS.values():
+        run(run_cfg)
+    interim, export = run_cfg["paths"]["interim_dir"], run_cfg["paths"]["export_dir"]
+    terms = pd.read_csv(interim / "model_terms.csv")
+    assert set(terms["model"]) == {"primary", "first_episode"}
+    assert "prophylaxis_group" in set(terms.loc[terms["model"] == "primary", "variable"])
+    assert "prophylaxis_period" not in set(pd.read_csv(interim / "model_diagnostics.csv")["model"])
+    assert not (export / "table_s4_prophylaxis.csv").exists()
+    t2 = pd.read_csv(export / "table2.csv", dtype=str, keep_default_na=False)
+    assert t2["Variable"].str.startswith("Perioperative prophylaxis").any()

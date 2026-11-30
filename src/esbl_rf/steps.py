@@ -244,7 +244,8 @@ def run_models(cfg: dict) -> pd.DataFrame:
     formats and suppresses them) and returns the multivariable terms.
     """
     lr = cfg["logistic_regression"]
-    full_cfg = without_predictor(cfg, lr["prophylaxis_period"]["variable"])
+    period = lr["prophylaxis_period"]
+    full_cfg = without_predictor(cfg, period["variable"]) if period["enabled"] else cfg
     episodes = _status_as_int(read_checkpoint(cfg, CLINICAL, date_cols=EPISODE_DATES), cfg)
     data, merged = prepare_model_data(episodes, full_cfg)
     uni = univariable(data, full_cfg)
@@ -256,10 +257,12 @@ def run_models(cfg: dict) -> pd.DataFrame:
     assert first[lr["cluster_col"]].is_unique, "run_models: first-episode data repeats a patient"
     sens, sens_diag, sens_vif = multivariable(first, chosen, full_cfg, "first_episode", clustered=False)
     assert primary_diag["n_used"] > 0 and sens_diag["n_used"] > 0, "run_models: a model used no episodes"
-    proph, proph_diag, proph_vif = prophylaxis_period_model(episodes, chosen, cfg)
     merged_text = "; ".join(f"{r.variable}: {r.level} -> {r.merged_into}" for r in merged.itertuples()) or None
-    diagnostics = pd.concat([pd.DataFrame([primary_diag, sens_diag]).assign(merged_levels=merged_text),
-                             pd.DataFrame([proph_diag])], ignore_index=True)
+    diagnostics = pd.DataFrame([primary_diag, sens_diag]).assign(merged_levels=merged_text)
+    proph, proph_vif = pd.DataFrame(), pd.DataFrame()
+    if period["enabled"]:
+        proph, proph_diag, proph_vif = prophylaxis_period_model(episodes, chosen, cfg)
+        diagnostics = pd.concat([diagnostics, pd.DataFrame([proph_diag])], ignore_index=True)
 
     outputs = {
         "model_univariable": uni,
@@ -292,9 +295,11 @@ def run_export(cfg: dict) -> pd.DataFrame:
         "table2": table2_display(models["model_univariable"], models["model_terms"], models["model_selection"],
                                  models["model_diagnostics"], cfg),
         "table_s3_subgroups": subgroup_display(models["model_subgroups"], cfg),
-        "table_s4_prophylaxis": prophylaxis_period_display(models["model_terms"], models["model_diagnostics"], cfg),
         "table_s_definitions": definitions_table(cfg),
     }
+    if cfg["logistic_regression"]["prophylaxis_period"]["enabled"]:
+        tables["table_s4_prophylaxis"] = prophylaxis_period_display(models["model_terms"],
+                                                                    models["model_diagnostics"], cfg)
     diag = diagnostics_display(models["model_diagnostics"], models["model_vif"], models["model_selection"],
                                models["model_complete_case"], models["model_merged_levels"], cfg)
     tables.update({name: (df, []) for name, df in diag.items()})

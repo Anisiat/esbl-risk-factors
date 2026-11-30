@@ -197,10 +197,11 @@ def table2_display(uni: pd.DataFrame, terms: pd.DataFrame, selection: pd.DataFra
              f"Candidates: univariable joint Wald p < {cfg['logistic_regression']['screen_p']} or clinically "
              "important (prespecified); every candidate is in both multivariable models. A dash: not in the "
              "multivariable model.",
-             "Continuous variables per unit (age per year, IMD per decile, surgery duration per hour, CCI per point).",
-             f"{var_label(cfg, cfg['logistic_regression']['prophylaxis_period']['variable'])} is not in these models: "
-             f"it was rarely recorded before {cfg['logistic_regression']['prophylaxis_period']['start']}; "
-             "it is estimated on later surgeries in table_s4_prophylaxis."]
+             "Continuous variables per unit (age per year, IMD per decile, surgery duration per hour, CCI per point)."]
+    period = cfg["logistic_regression"]["prophylaxis_period"]
+    if period["enabled"]:
+        notes.append(f"{var_label(cfg, period['variable'])} is not in these models: it was rarely recorded before "
+                     f"{period['start']}; it is estimated on later surgeries in table_s4_prophylaxis.")
     merged = d.at["primary", "merged_levels"]
     if isinstance(merged, str) and merged:
         notes.append(f"Sparse levels merged before modelling: {merged}.")

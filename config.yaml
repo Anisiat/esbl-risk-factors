@@ -606,7 +606,9 @@ logistic_regression:
   # `variable` is left out of the univariable screen, the multivariable models and the subgroups
   # on the full cohort. It is estimated in a separate clustered model on episodes whose attributed
   # surgery started on or after `start`, adjusted for the primary-model predictors (table_s4).
+  # enabled: false runs the analysis as before: prophylaxis in every full-cohort model, no table_s4.
   prophylaxis_period:
+    enabled: true
     variable: prophylaxis_group
     date_col: surgery_start_dt
     start: "2019-01-01"

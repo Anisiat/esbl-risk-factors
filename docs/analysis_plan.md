@@ -304,7 +304,9 @@ multivariable model).
    `logistic_regression.prophylaxis_period.start` (2019-01-01): univariable OR
    and an aOR adjusted for the primary-model predictors, patient-clustered SEs,
    sparse levels merged again within the period. If it cannot be fitted, the
-   run continues and Table S4 says why.
+   run continues and Table S4 says why. `prophylaxis_period.enabled: false`
+   runs the previous analysis (prophylaxis in every full-cohort model, no
+   Table S4) for comparison.
 10. **Supplementary (Table S2)** (deferred, decided 2026-11-24: needs a new SQL
    export of all elective surgery events and all non-screening samples): postoperative sampling by specialty across
    all included elective surgery events. Per surgery event, the observation

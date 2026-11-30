@@ -65,7 +65,7 @@ def _git_show(ref_path):
 
 
 def test_prophylaxis_patch_turns_its_base_into_its_head(tmp_path):
-    """Generated patch: applied to the files at 9a74334 it gives exactly the files at 0692c9b."""
+    """Generated patch: applied to the files at 9a74334 it gives exactly the files at c8c2c0a."""
     import sde_patch_2026_11_30_prophylaxis as proph
     for rel in PROPHYLAXIS_FILES:
         (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
@@ -74,7 +74,7 @@ def test_prophylaxis_patch_turns_its_base_into_its_head(tmp_path):
     assert not failures, failures
     assert all("will change" in line for line in report), report
     for rel in PROPHYLAXIS_FILES:
-        assert "\n".join(texts[tmp_path / rel]) + "\n" == _git_show(f"0692c9b:{rel}"), rel
+        assert "\n".join(texts[tmp_path / rel]) + "\n" == _git_show(f"c8c2c0a:{rel}"), rel
     for path, lines in texts.items():              # and then it is a no-op
         path.write_text("\n".join(lines) + "\n")
     _, report, failures = proph.plan(tmp_path)

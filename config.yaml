@@ -498,7 +498,7 @@ labels:
     proteus mirabilis: P. mirabilis
     blood: Blood
     drain: Drain
-    genital: Genital (vaginal)
+    genital: Genital
     sputum: Sputum
     tips_devices: Tips/devices
     tissue/biopsy: Tissue/biopsy
@@ -510,7 +510,7 @@ labels:
     aminoglycoside-based: Aminoglycoside-based
     limited_enterobact_activity: Limited Enterobacterales activity
     other_broad_spectrum_gram_negative_active: Broad-spectrum Gram-negative active
-    no_prophylaxis: No prophylaxis
+    no_prophylaxis: No recorded prophylaxis
     "1-2": "1–2"
     ">=3": "≥3"
 

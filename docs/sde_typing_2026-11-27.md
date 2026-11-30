@@ -461,6 +461,10 @@ Single quotes only, and a `|` between every `\b...\b` word. Then re-run everythi
 
 ## 14. Exclude uncoded screens and unspecified swabs; more site words (decided 2026-11-30)
 
+**Quicker: import `scripts/sde_patch_2026_11_30.py` into the SDE `scripts/` folder and run
+`python scripts/sde_patch_2026_11_30.py` (check), then `... --apply`.** It makes 14a-14f and
+writes nothing if any old line is not found. Type by hand only what it reports as a problem.
+
 **14a. `config.yaml`**, section `sample_eligibility: screening:`. After the line
 `    rectal_sites: [rectal swab, rectum, rectal]` add (four-space indent, same as it):
 ```yaml
@@ -513,6 +517,10 @@ becomes
         ("Samples", "Screening or unspecified samples excluded",
          "No culture code and site " + _join(se['screening']['uncoded_sites'])),
 ```
+
+**14f. `config.yaml`, section `levels:`** (display labels): `genital: Genital (vaginal)` becomes
+`genital: Genital` (add the line after `drain: Drain` if there is no genital line), and
+`no_prophylaxis: No prophylaxis` becomes `no_prophylaxis: No recorded prophylaxis`.
 
 **Check after the run** (aggregates only):
 - run log: the new `exclude_screening_samples` line gives the number of uncoded samples removed;

@@ -17,10 +17,13 @@ Usage, from the project folder:
 Each change finds the old lines (leading/trailing spaces ignored) and replaces them. A change
 already made is skipped, so running it twice is safe. If any old text is not found exactly once,
 NOTHING is written and the script says which change to type by hand (typing sheet section 14).
+The genital site words are added to whatever genital line exists (spacing, word order and
+a trailing comment may differ); only missing words are added.
 """
 from __future__ import annotations
 
 import argparse
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -39,10 +42,6 @@ EDITS = [
          "    # site or too vague to classify is excluded too. Exact site match; a missing site counts as 'none'.",
          "    # Coded samples with these sites (e.g. a groin wound swab) are kept.",
          "    uncoded_sites: [recs, groin, perineum, perineal swab, nose, nose swab, nostril, throat, throat swab, swab, none]"],
-    )]),
-    ("config.yaml", "genital site words", r"\bpenis\b|\bglans\b|\bbartholin\b", [(
-        [r"    - {label: genital, pattern: '\bvagina\b|\bvaginal\b|\bhvs\b|\blvs\b|\bvulva\b|\bvulval\b|\bpenile\b|\biucd\b|\bintrauterine\b'}"],
-        [r"    - {label: genital, pattern: '\bvagina\b|\bvaginal\b|\bhvs\b|\blvs\b|\bvulva\b|\bvulval\b|\bpenile\b|\biucd\b|\bintrauterine\b|\bpenis\b|\bglans\b|\bbartholin\b'}"],
     )]),
     ("config.yaml", "device/stent line + limb words for wound", r"\bleg\b|\bthigh\b", [(
         [r"    - {label: wound, pattern: '\babdomen\b|\babdominal\b|\bback\b|\bneck\b|\bchest\b|\bbreast\b|\btoe\b|\bfoot\b|\bshin\b|\bsacral\b|\bsacrum\b|\bumbilicus\b|\bumbilical\b|\bstoma\b'}"],
@@ -94,6 +93,15 @@ EDITS = [
 ]
 
 
+# Word lists added to ONE existing pattern line, whatever else that line holds (a typed line may
+# differ slightly in spacing or keep an old comment). (file, name, line-start regex, words): exactly
+# one line must match the regex at its start; missing words go before the quote that closes its
+# pattern (the last ' followed by }).
+WORD_EDITS = [
+    ("config.yaml", "genital site words", r"-\s*\{\s*label:\s*genital\s*,\s*pattern:\s*'",
+     ["vagina", "vaginal", "hvs", "lvs", "vulva", "vulval", "penile", "iucd", "intrauterine",
+      "penis", "glans", "bartholin"]),
+]
 # New files: written if absent; replaced (with a backup) if different.
 NEW_FILES = {
     "scripts/check_prophylaxis_capture.py": r'''"""Is perioperative prophylaxis captured? Aggregate checks for the SDE (todo section 2).
@@ -242,6 +250,26 @@ def plan(root: Path) -> tuple[dict[Path, list[str]], list[str], list[str]]:
     """Apply every edit in memory. Returns (new file contents, report lines, failures)."""
     texts: dict[Path, list[str]] = {}
     report, failures = [], []
+    for rel, name, start, words in WORD_EDITS:
+        path = root / rel
+        if not path.exists():
+            failures.append(f"{rel}: file not found ({name})")
+            continue
+        lines = texts.setdefault(path, path.read_text().splitlines())
+        hits = [i for i, line in enumerate(lines) if re.match(start, line.strip())]
+        close = re.search(r"'\s*\}[^']*$", lines[hits[0]]) if len(hits) == 1 else None
+        if close is None:
+            failures.append(f"{rel}: {name}: found {len(hits)} matching line(s) (need exactly 1, with the "
+                            f"pattern closed by a quote and }}). Type this change by hand (typing sheet section 14).")
+            continue
+        line = lines[hits[0]]
+        missing = [w for w in words if rf"\b{w}\b" not in line]
+        if not missing:
+            report.append(f"  already done   {rel}: {name}")
+            continue
+        end = close.start()
+        lines[hits[0]] = line[:end] + "".join(rf"|\b{w}\b" for w in missing) + line[end:]
+        report.append(f"  will change    {rel}: {name} (adds {', '.join(missing)})")
     for rel, name, marker, alternatives in EDITS:
         path = root / rel
         if not path.exists():

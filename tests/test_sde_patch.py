@@ -9,15 +9,15 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import sde_patch_2026_11_30 as patch  # noqa: E402
 
 
-def test_embedded_new_files_match_the_repo():
-    for rel, content in patch.NEW_FILES.items():
-        assert (ROOT / rel).read_text() == content, f"{rel}: re-embed it in sde_patch_2026_11_30.py"
+def test_embedded_new_files_match_the_commit_they_came_from():
+    for rel, content in patch.NEW_FILES.items():   # later versions reach the SDE through later patches
+        assert _git_show(f"9a9cce0:{rel}") == content, f"{rel}: re-embed it in sde_patch_2026_11_30.py"
 
 
 def test_repo_already_has_every_change():
     _, report, failures = patch.plan(ROOT)
     assert not failures
-    assert all("already done" in line for line in report), report
+    assert all("already done" in line for line in report if "new file" not in line), report
 
 
 GENITAL_VARIANTS = [

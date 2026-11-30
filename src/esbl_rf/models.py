@@ -502,3 +502,59 @@ def prophylaxis_period_model(episodes: pd.DataFrame, predictors: list[str],
         return pd.DataFrame(columns=TERM_COLUMNS), diag, pd.DataFrame(columns=["term", "vif", "model", "flagged"])
     diag["merged_levels"] = "; ".join(f"{r.variable}: {r.level} -> {r.merged_into}" for r in merged.itertuples()) or None
     return pd.concat([uni[TERM_COLUMNS], terms], ignore_index=True), diag, vif
+
+
+def secondary_model(data: pd.DataFrame, predictors: list[str], cfg: dict,
+                    model: str) -> tuple[pd.DataFrame, dict, pd.DataFrame]:
+    """``multivariable`` (clustered) for a secondary analysis: a fit that fails is reported, not raised.
+
+    Returns ``(terms, diagnostics, vif)``; on failure ``terms`` and ``vif`` are empty and
+    ``diagnostics['problems']`` starts with 'not estimable'.
+    """
+    try:
+        return multivariable(data, predictors, cfg, model, clustered=True)
+    except ValueError as err:
+        log.warning("secondary_model[%s]: not estimable: %s", model, err)
+        diag = {"model": model, "n_episodes": len(data), "clustered": True, "problems": f"not estimable: {err}"}
+        return pd.DataFrame(columns=TERM_COLUMNS), diag, pd.DataFrame(columns=["term", "vif", "model", "flagged"])
+
+
+def sensitivity_models(episodes: pd.DataFrame, data: pd.DataFrame, predictors: list[str],
+                       cfg: dict) -> tuple[list[pd.DataFrame], list[dict], list[pd.DataFrame]]:
+    """The primary model refitted under ``logistic_regression.sensitivity`` (one model per setting).
+
+    Parameters
+    ----------
+    episodes : pd.DataFrame
+        One row per episode before ``prepare_model_data`` (its site is before sparse merging).
+    data : pd.DataFrame
+        The prepared model data of the primary model (one row per episode).
+    predictors : list[str]
+        The primary-model predictors.
+
+    Returns
+    -------
+    (terms, diagnostics, vifs)
+        Lists with one entry per model: ``sens_no_<site>_site`` (episodes with that site
+        removed) and ``sens_<variable>_missing`` (missing values as their own level; only
+        if the variable is a predictor).
+    """
+    sens, site = cfg["logistic_regression"]["sensitivity"], cfg["columns"]["site"]
+    out: tuple[list, list, list] = ([], [], [])
+    level = sens["exclude_site"]
+    drop_ids = set(episodes.loc[episodes[site] == level, "infection_id"])
+    kept = data[~data["infection_id"].isin(drop_ids)]
+    log.info("sensitivity_models: %d of %d episodes have site '%s' and are left out", len(data) - len(kept),
+             len(data), level)
+    for part, value in zip(out, secondary_model(kept, predictors, cfg, f"sens_no_{level}_site")):
+        part.append(value)
+    for var, missing in sens["missing_as_level"].items():
+        if var not in predictors:
+            log.info("sensitivity_models: '%s' is not in the primary model; no missing-level model", var)
+            continue
+        if predictor_types(cfg)[var] != "categorical":
+            raise ValueError(f"sensitivity_models: '{var}' is not categorical; missing_as_level needs a category")
+        filled = data.assign(**{var: data[var].fillna(missing)})
+        for part, value in zip(out, secondary_model(filled, predictors, cfg, f"sens_{var}_missing")):
+            part.append(value)
+    return out

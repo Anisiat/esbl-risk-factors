@@ -55,6 +55,7 @@ def test_full_run_produces_every_checkpoint(run_cfg):
 
     report = run_checks(run_cfg)                       # prophylaxis capture checks run on the outputs
     assert "1. No recorded prophylaxis by specialty" in report and "5. Surgeries with no recorded" in report
+    assert "6. No recorded prophylaxis by quarter, 2018-2019" in report and "2019Q1" in report
 
     out = pd.read_csv(interim / "episode_exposures.csv")
     assert len(out) > 20
@@ -78,7 +79,10 @@ def test_full_run_produces_every_checkpoint(run_cfg):
     assert set(supp["variable"]) - {"N"} == set(run_cfg["table1"]["supplementary_conditions"])
 
     terms = pd.read_csv(interim / "model_terms.csv")
-    assert set(terms["model"]) == {"primary", "first_episode", "prophylaxis_univariable", "prophylaxis_period"}
+    sens_models = {"sens_no_other_site"} | ({"sens_ethnicity_desc_missing"} if "ethnicity_desc" in set(
+        pd.read_csv(interim / "model_selection.csv").query("selected")["variable"]) else set())
+    assert set(terms["model"]) == {"primary", "first_episode", "prophylaxis_univariable", "prophylaxis_period",
+                                   *sens_models}
     assert terms["odds_ratio"].gt(0).all() and (terms["ci_lower"] <= terms["ci_upper"]).all()
     diag = pd.read_csv(interim / "model_diagnostics.csv").set_index("model")
     assert diag.loc["first_episode", "n_used"] <= diag.loc["first_episode", "n_clusters"]
@@ -99,7 +103,8 @@ def test_full_run_produces_every_checkpoint(run_cfg):
 
     export = run_cfg["paths"]["export_dir"]
     for name in ("flowchart_counts.csv", "table1.csv", "table1_supplement.csv", "table2.csv", "table_s_definitions.csv",
-                 "table_s3_subgroups.csv", "table_s4_prophylaxis.csv", "model_diagnostics.csv", "tables.xlsx", "figure_forest.pdf",
+                 "table_s3_subgroups.csv", "table_s4_prophylaxis.csv", "table_s5_sensitivity.csv",
+                 "model_diagnostics.csv", "tables.xlsx", "figure_forest.pdf",
                  "figure_forest.png"):
         assert (export / name).is_file(), name
     for csv in export.glob("*.csv"):
@@ -134,7 +139,7 @@ def test_prophylaxis_period_off_runs_the_previous_analysis(run_cfg):
         run(run_cfg)
     interim, export = run_cfg["paths"]["interim_dir"], run_cfg["paths"]["export_dir"]
     terms = pd.read_csv(interim / "model_terms.csv")
-    assert set(terms["model"]) == {"primary", "first_episode"}
+    assert set(terms["model"]) - {"sens_no_other_site", "sens_ethnicity_desc_missing"} == {"primary", "first_episode"}
     assert "prophylaxis_group" in set(terms.loc[terms["model"] == "primary", "variable"])
     assert "prophylaxis_period" not in set(pd.read_csv(interim / "model_diagnostics.csv")["model"])
     assert not (export / "table_s4_prophylaxis.csv").exists()

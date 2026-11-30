@@ -476,6 +476,7 @@ labels:
     length_of_stay_days: Length of stay, days
     in_hosp_mortality: In-hospital death
   levels:
+    missing: Missing
     female: Female
     male: Male
     white: White
@@ -612,3 +613,13 @@ logistic_regression:
     variable: prophylaxis_group
     date_col: surgery_start_dt
     start: "2019-01-01"
+
+  # Sensitivity analyses of the primary model (decided 2026-11-30; table_s5_sensitivity), same
+  # predictors and patient-clustered SEs. A model that cannot be fitted is reported, not fatal.
+  sensitivity:
+    # Without episodes whose specimen site is this level (before sparse merging): the 'other'
+    # group mixes unclassifiable samples.
+    exclude_site: other
+    # Missing values of these variables as their own level instead of complete-case
+    # (missing-indicator method; ethnicity is the main source of complete-case loss).
+    missing_as_level: {ethnicity_desc: missing}

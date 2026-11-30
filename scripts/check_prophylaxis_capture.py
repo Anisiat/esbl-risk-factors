@@ -1,5 +1,8 @@
 """Is perioperative prophylaxis captured? Aggregate checks for the SDE (todo section 2).
 
+Table 6 (added 2026-11-30) shows the quarters around ``prophylaxis_period.start``, to check
+the cut-off date of the prophylaxis model.
+
 "No recorded prophylaxis" is very common, and every prophylaxis group looks protective
 against cefuroxime. The pharmacy table holds ward administration records (it excludes
 ICU and probably theatre), so doses given in theatre may be missing. These tables show
@@ -117,6 +120,13 @@ def run_checks(cfg: dict) -> str:
     later = later[later[time] > later["surgery_stop_dt"] + stop_after]
     none_surg = none_surg.assign(iv_later_in_spell=none_surg[EVENT].isin(later[EVENT]).astype(int))
     show(share_table(none_surg, "tfc", "iv_later_in_spell", thr).to_string(), "\n")
+
+    start = pd.Timestamp(str(cfg["logistic_regression"]["prophylaxis_period"]["start"]))
+    years = [start.year - 1, start.year]
+    show(f"6. No recorded prophylaxis by quarter, {years[0]}-{years[1]} (is the cut-off {start.date()} right?)")
+    near = surg[surg["year"].isin(years)].copy()
+    near["quarter"] = near["surgery_start_dt"].dt.to_period("Q").astype(str)
+    show(share_table(near, "quarter", "no_recorded_prophylaxis", thr).to_string(), "\n")
     return "\n".join(out)
 
 

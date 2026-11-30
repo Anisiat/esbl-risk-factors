@@ -5,10 +5,14 @@ No real results in this file (it goes to GitHub). The numbers behind each item a
 
 ## 0. Finish syncing the SDE copy
 
-- [ ] Typing sheet §13, `config.yaml` line 41: `\btoes\b` -> `\btoe\b`; add `\bstoma\b` and
+- [x] Typing sheet §13, `config.yaml` line 41: `\btoes\b` -> `\btoe\b`; add `\bstoma\b` and
       `\bumbilical\b`. Last three site lines in the order sputum, drain, wound.
-- [ ] Re-run everything, then set SDE `AT_PARAMS` git_hash to the main commit (d7327b7 or later).
-- [ ] `check_surgery_ids` guard (branch `clinical/event-id-guard`) is still not typed in the SDE.
+- [ ] Re-run the Python steps (`python scripts/run_all.py`). Pipeline SQL is unchanged since d37e486,
+      so no SQL re-run is needed. `AT_PARAMS` git_hash only feeds the QA export: update it the next
+      time the SQL is run.
+- [ ] `check_surgery_ids` guard (branch `clinical/event-id-guard`, not merged) is not in the typing
+      sheet (its §8 is the separate zero-event guard). Merge it and add it to the sheet, or leave it
+      for the next bundle.
 
 ## 1. Site `other` may contain screening swabs (priority)
 

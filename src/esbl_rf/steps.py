@@ -17,13 +17,13 @@ from esbl_rf.cohort_derivation import build_flowchart, derivation_table, record_
 from esbl_rf.comorbidity import add_comorbidities
 from esbl_rf.demographics import attach_demographics, clean_demographics, merge_sparse_ethnicity
 from esbl_rf.eligibility import eligibility_flags, exclude_screening_samples
-from esbl_rf.export import (definitions_table, diagnostics_display, flowchart_display, forest_plot, subgroup_display, table1_display,
-                             table2_display, write_tables)
+from esbl_rf.export import (definitions_table, diagnostics_display, flowchart_display, forest_plot,
+                             prophylaxis_period_display, subgroup_display, table1_display, table2_display, write_tables)
 from esbl_rf.episodes import aggregate_episodes, assign_infection_episodes, exclude_episodes_without_status
 from esbl_rf.exposures import flag_prior_esbl, flag_prior_inpatient
 from esbl_rf.io import read_checkpoint, read_lookup, read_raw, write_checkpoint
 from esbl_rf.models import (complete_case_loss, first_episode_per_patient, multivariable, prepare_model_data,
-                            select_predictors, subgroups, univariable)
+                            prophylaxis_period_model, select_predictors, subgroups, univariable, without_predictor)
 from esbl_rf.outcome import build_ast_rules, label_esbl_status
 from esbl_rf.sites import group_specimen_site
 from esbl_rf.surgery import add_surgery_length, attribute_surgery, check_specialty, clean_surgeries, map_specialty
@@ -234,35 +234,44 @@ def run_table1(cfg: dict) -> pd.DataFrame:
 
 
 def run_models(cfg: dict) -> pd.DataFrame:
-    """Univariable screen, primary clustered model, first-episode sensitivity model and subgroups.
+    """Univariable screen, primary clustered model, first-episode sensitivity model, subgroups and
+    the prophylaxis model on later surgeries.
 
-    Grain of the input: one row per infection episode. Writes one checkpoint per
-    table in ``MODEL_OUTPUTS`` (unsuppressed; the export step formats and
-    suppresses them) and returns the multivariable terms.
+    Grain of the input: one row per infection episode. The prophylaxis variable
+    (``logistic_regression.prophylaxis_period``) is left out of every full-cohort
+    model and estimated only on episodes from ``start`` onwards. Writes one
+    checkpoint per table in ``MODEL_OUTPUTS`` (unsuppressed; the export step
+    formats and suppresses them) and returns the multivariable terms.
     """
     lr = cfg["logistic_regression"]
-    episodes = _status_as_int(read_checkpoint(cfg, CLINICAL), cfg)
-    data, merged = prepare_model_data(episodes, cfg)
-    uni = univariable(data, cfg)
-    selection = select_predictors(uni, cfg)
+    period = lr["prophylaxis_period"]
+    full_cfg = without_predictor(cfg, period["variable"]) if period["enabled"] else cfg
+    episodes = _status_as_int(read_checkpoint(cfg, CLINICAL, date_cols=EPISODE_DATES), cfg)
+    data, merged = prepare_model_data(episodes, full_cfg)
+    uni = univariable(data, full_cfg)
+    selection = select_predictors(uni, full_cfg)
     chosen = selection.loc[selection["selected"], "variable"].tolist()
 
-    primary, primary_diag, primary_vif = multivariable(data, chosen, cfg, "primary", clustered=True)
-    first = first_episode_per_patient(data, cfg)
+    primary, primary_diag, primary_vif = multivariable(data, chosen, full_cfg, "primary", clustered=True)
+    first = first_episode_per_patient(data, full_cfg)
     assert first[lr["cluster_col"]].is_unique, "run_models: first-episode data repeats a patient"
-    sens, sens_diag, sens_vif = multivariable(first, chosen, cfg, "first_episode", clustered=False)
+    sens, sens_diag, sens_vif = multivariable(first, chosen, full_cfg, "first_episode", clustered=False)
     assert primary_diag["n_used"] > 0 and sens_diag["n_used"] > 0, "run_models: a model used no episodes"
     merged_text = "; ".join(f"{r.variable}: {r.level} -> {r.merged_into}" for r in merged.itertuples()) or None
     diagnostics = pd.DataFrame([primary_diag, sens_diag]).assign(merged_levels=merged_text)
+    proph, proph_vif = pd.DataFrame(), pd.DataFrame()
+    if period["enabled"]:
+        proph, proph_diag, proph_vif = prophylaxis_period_model(episodes, chosen, cfg)
+        diagnostics = pd.concat([diagnostics, pd.DataFrame([proph_diag])], ignore_index=True)
 
     outputs = {
         "model_univariable": uni,
         "model_selection": selection,
-        "model_terms": pd.concat([primary, sens], ignore_index=True),
+        "model_terms": pd.concat([primary, sens, proph], ignore_index=True),
         "model_diagnostics": diagnostics,
-        "model_vif": pd.concat([primary_vif, sens_vif], ignore_index=True),
-        "model_complete_case": complete_case_loss(data, chosen, cfg),
-        "model_subgroups": subgroups(data, chosen, cfg),
+        "model_vif": pd.concat([primary_vif, sens_vif, proph_vif], ignore_index=True),
+        "model_complete_case": complete_case_loss(data, chosen, full_cfg),
+        "model_subgroups": subgroups(data, chosen, full_cfg),
         "model_merged_levels": merged,
     }
     assert set(outputs) == set(MODEL_OUTPUTS)
@@ -288,6 +297,9 @@ def run_export(cfg: dict) -> pd.DataFrame:
         "table_s3_subgroups": subgroup_display(models["model_subgroups"], cfg),
         "table_s_definitions": definitions_table(cfg),
     }
+    if cfg["logistic_regression"]["prophylaxis_period"]["enabled"]:
+        tables["table_s4_prophylaxis"] = prophylaxis_period_display(models["model_terms"],
+                                                                    models["model_diagnostics"], cfg)
     diag = diagnostics_display(models["model_diagnostics"], models["model_vif"], models["model_selection"],
                                models["model_complete_case"], models["model_merged_levels"], cfg)
     tables.update({name: (df, []) for name, df in diag.items()})

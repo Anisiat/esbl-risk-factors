@@ -198,10 +198,50 @@ def table2_display(uni: pd.DataFrame, terms: pd.DataFrame, selection: pd.DataFra
              "important (prespecified); every candidate is in both multivariable models. A dash: not in the "
              "multivariable model.",
              "Continuous variables per unit (age per year, IMD per decile, surgery duration per hour, CCI per point)."]
+    period = cfg["logistic_regression"]["prophylaxis_period"]
+    if period["enabled"]:
+        notes.append(f"{var_label(cfg, period['variable'])} is not in these models: it was rarely recorded before "
+                     f"{period['start']}; it is estimated on later surgeries in table_s4_prophylaxis.")
     merged = d.at["primary", "merged_levels"]
     if isinstance(merged, str) and merged:
         notes.append(f"Sparse levels merged before modelling: {merged}.")
     return table, notes
+
+
+# --- Table S4: prophylaxis on later surgeries --------------------------------
+
+def prophylaxis_period_display(terms: pd.DataFrame, diagnostics: pd.DataFrame,
+                               cfg: dict) -> tuple[pd.DataFrame, list[str]]:
+    """Prophylaxis ORs from the model on surgeries from ``prophylaxis_period.start`` (counts suppressed).
+
+    Grain: one display row per non-reference prophylaxis level, plus a header row.
+    If the model was not estimable, one row says why.
+    """
+    pp, thr = cfg["logistic_regression"]["prophylaxis_period"], cfg["suppression_threshold"]
+    var, ref = pp["variable"], cfg["logistic_regression"]["reference_levels"][pp["variable"]]
+    cols = ["Variable", "Univariable OR (95% CI)", "Adjusted OR (95% CI)"]
+    d = diagnostics.set_index("model").loc["prophylaxis_period"]
+    if isinstance(d.get("problems"), str) and d["problems"].startswith("not estimable"):
+        return (pd.DataFrame([[var_label(cfg, var), DASH, DASH]], columns=cols),
+                [f"Model on surgeries from {pp['start']}: {d['problems']}."])
+    def by_level(model):
+        t = terms[(terms["model"] == model) & (terms["variable"] == var)]
+        return t.set_index("level")
+    u, a = by_level("prophylaxis_univariable"), by_level("prophylaxis_period")
+    rows = [[f"{var_label(cfg, var)} (ref: {level_label(cfg, ref)})", "", ""]]
+    for lvl in a.index:
+        uni = fmt_or(*u.loc[lvl, ["odds_ratio", "ci_lower", "ci_upper"]]) if lvl in u.index else DASH
+        rows.append([f"  {level_label(cfg, lvl)}", uni, fmt_or(*a.loc[lvl, ["odds_ratio", "ci_lower", "ci_upper"]])])
+    count = lambda v: suppress_counts(pd.Series([v]), thr)[0]  # noqa: E731
+    notes = [f"Episodes whose surgery started on or after {pp['start']}: prophylaxis was rarely recorded before "
+             "then. Decided after the data-quality checks (post hoc).",
+             f"Adjusted for the primary-model predictors; complete cases ({count(d['n_used'])} episodes, "
+             f"{count(d['events'])} ESBL-positive), patient-clustered standard errors; EPV {d['epv']:.1f}.",
+             "Univariable: all episodes in the period with a recorded value."]
+    merged = d.get("merged_levels")
+    if isinstance(merged, str) and merged:
+        notes.append(f"Sparse levels merged within the period: {merged}.")
+    return pd.DataFrame(rows, columns=cols), notes
 
 
 # --- codes and definitions (RECORD 6.1, 7.1) -----------------------------

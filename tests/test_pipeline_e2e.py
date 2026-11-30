@@ -78,21 +78,28 @@ def test_full_run_produces_every_checkpoint(run_cfg):
     assert set(supp["variable"]) - {"N"} == set(run_cfg["table1"]["supplementary_conditions"])
 
     terms = pd.read_csv(interim / "model_terms.csv")
-    assert set(terms["model"]) == {"primary", "first_episode"}
+    assert set(terms["model"]) == {"primary", "first_episode", "prophylaxis_univariable", "prophylaxis_period"}
     assert terms["odds_ratio"].gt(0).all() and (terms["ci_lower"] <= terms["ci_upper"]).all()
     diag = pd.read_csv(interim / "model_diagnostics.csv").set_index("model")
     assert diag.loc["first_episode", "n_used"] <= diag.loc["first_episode", "n_clusters"]
     assert diag.loc["primary", "n_used"] <= len(clin)
     sel = pd.read_csv(interim / "model_selection.csv")
     chosen = set(sel.loc[sel["selected"], "variable"])
-    assert set(terms["variable"]) == chosen
+    full = terms[terms["model"].isin(["primary", "first_episode"])]
+    assert set(full["variable"]) == chosen
+    proph_var = run_cfg["logistic_regression"]["prophylaxis_period"]["variable"]
+    assert proph_var not in set(sel["variable"]) and proph_var not in set(full["variable"])
+    period = terms[terms["model"] == "prophylaxis_period"]
+    assert set(period["variable"]) == chosen | {proph_var}
+    assert set(terms.loc[terms["model"] == "prophylaxis_univariable", "variable"]) == {proph_var}
+    assert diag.loc["prophylaxis_period", "n_used"] < diag.loc["primary", "n_used"]
     assert not {"temperature", "crp", "days_from_admission_to_first_culture"} & set(sel["variable"])
     sub = pd.read_csv(interim / "model_subgroups.csv")
     assert set(sub["subgroup"]) == set(run_cfg["logistic_regression"]["subgroups"])
 
     export = run_cfg["paths"]["export_dir"]
     for name in ("flowchart_counts.csv", "table1.csv", "table1_supplement.csv", "table2.csv", "table_s_definitions.csv",
-                 "table_s3_subgroups.csv", "model_diagnostics.csv", "tables.xlsx", "figure_forest.pdf",
+                 "table_s3_subgroups.csv", "table_s4_prophylaxis.csv", "model_diagnostics.csv", "tables.xlsx", "figure_forest.pdf",
                  "figure_forest.png"):
         assert (export / name).is_file(), name
     for csv in export.glob("*.csv"):
@@ -101,6 +108,8 @@ def test_full_run_produces_every_checkpoint(run_cfg):
     t2 = pd.read_csv(export / "table2.csv", dtype=str, keep_default_na=False)
     assert not any(c.startswith("p") for c in t2.columns)
     assert t2["Univariable OR (95% CI)"].str.match(r"^$|^\d+\.\d\d \(").all()
+    s4 = pd.read_csv(export / "table_s4_prophylaxis.csv", dtype=str, keep_default_na=False)
+    assert len(s4) >= 2 and s4["Adjusted OR (95% CI)"].iloc[1:].str.match(r"^\d+\.\d\d \(").all()
 
     flow = pd.read_csv(interim / "flowchart.csv")
     assert list(flow["source"].unique()) == ["sql", "python"]
@@ -115,3 +124,19 @@ def test_steps_can_be_rerun_from_checkpoints(run_cfg):
     first = pd.read_csv(run_cfg["paths"]["interim_dir"] / "episode_exposures.csv")
     STEPS["exposures"](run_cfg)
     pd.testing.assert_frame_equal(first, pd.read_csv(run_cfg["paths"]["interim_dir"] / "episode_exposures.csv"))
+
+
+def test_prophylaxis_period_off_runs_the_previous_analysis(run_cfg):
+    """enabled: false puts prophylaxis back in the full-cohort models and drops Table S4."""
+    run_cfg["logistic_regression"]["prophylaxis_period"]["enabled"] = False
+    reset_derivation(run_cfg)
+    for run in STEPS.values():
+        run(run_cfg)
+    interim, export = run_cfg["paths"]["interim_dir"], run_cfg["paths"]["export_dir"]
+    terms = pd.read_csv(interim / "model_terms.csv")
+    assert set(terms["model"]) == {"primary", "first_episode"}
+    assert "prophylaxis_group" in set(terms.loc[terms["model"] == "primary", "variable"])
+    assert "prophylaxis_period" not in set(pd.read_csv(interim / "model_diagnostics.csv")["model"])
+    assert not (export / "table_s4_prophylaxis.csv").exists()
+    t2 = pd.read_csv(export / "table2.csv", dtype=str, keep_default_na=False)
+    assert t2["Variable"].str.startswith("Perioperative prophylaxis").any()

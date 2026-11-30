@@ -297,7 +297,15 @@ multivariable model).
    (`logistic_regression.sparse`), counted over all episodes before any model;
    a sparse reference level stops the run.
    VIFs are computed per design column (each dummy level).
-9. **Supplementary (Table S2)** (deferred, decided 2026-11-24: needs a new SQL
+9. **Prophylaxis on later surgeries (Table S4)** (decided 2026-11-30, post
+   hoc; decision 38): prophylaxis is not in the univariable screen, the
+   primary or first-episode models or the subgroups. It is estimated in a
+   separate model on episodes whose surgery started on or after
+   `logistic_regression.prophylaxis_period.start` (2019-01-01): univariable OR
+   and an aOR adjusted for the primary-model predictors, patient-clustered SEs,
+   sparse levels merged again within the period. If it cannot be fitted, the
+   run continues and Table S4 says why.
+10. **Supplementary (Table S2)** (deferred, decided 2026-11-24: needs a new SQL
    export of all elective surgery events and all non-screening samples): postoperative sampling by specialty across
    all included elective surgery events. Per surgery event, the observation
    window runs from surgery start to the next surgery start within the same
@@ -534,3 +542,19 @@ VIF, and the variables dropped or collapsed.
     `penis`, `glans`, `bartholin` -> genital; limb locations (`leg`, `thigh`,
     `tibia`, `arm`, `hip`, `wrist`, `buttock`) -> wound (body-location rule of
     decision 36). Eye, CSF, mouth, skin, prostate, pelvis stay `other`.
+38. CHANGE (decided 2026-11-30, post hoc): prophylaxis recording. The prophylaxis
+    capture checks (`scripts/check_prophylaxis_capture.py`, SDE run 2026-11-30)
+    showed 80-100% of surgeries with no recorded prophylaxis in 2015-2018 and
+    9-25% from 2019, with no comparable change by specialty: a change in
+    electronic recording, not practice. Where doses are recorded, the first IV
+    dose peaks in the hour before surgery start, so post-2019 records look valid.
+    Before 2019, "No recorded prophylaxis" mostly means "not captured", a
+    misclassification that depends on calendar year (and ESBL prevalence also
+    changes over time). Prophylaxis is therefore left out of the full-cohort
+    models and analysed on surgeries from 2019-01-01 (section 8, item 9).
+    Report as post hoc, with the year table as the reason. Not chosen: setting
+    pre-2019 prophylaxis to missing in the main model (complete-case would lose
+    about a third of episodes); adjusting for year (does not remove the
+    misclassification). Open: the cut-off may move if a by-quarter check of
+    2018-2019 shows a sharp changeover date. Table 1 still describes
+    prophylaxis for all episodes.

@@ -15,6 +15,11 @@ baseline behaviour made explicit):
 - variables are screened with one joint Wald test per variable (the baseline
   used the smallest p-value of any level);
 - sparse levels are merged by a configured rule and logged.
+
+CHANGE (decided 2026-11-30, post hoc): prophylaxis was rarely recorded before 2019,
+so the prophylaxis variable is left out of the full-cohort models
+(``without_predictor``) and estimated on later surgeries only
+(``prophylaxis_period_model``; config ``logistic_regression.prophylaxis_period``).
 """
 from __future__ import annotations
 
@@ -34,6 +39,13 @@ log = logging.getLogger(__name__)
 SEP = "__"   # design column = <variable>__<level> for categorical levels
 TERM_COLUMNS = ["model", "variable", "level", "reference", "odds_ratio", "ci_lower", "ci_upper", "p_value",
                 "n", "events"]
+
+
+def without_predictor(cfg: dict, var: str) -> dict:
+    """A shallow copy of ``cfg`` with ``var`` removed from ``logistic_regression.predictors``."""
+    lr = dict(cfg["logistic_regression"])
+    lr["predictors"] = {kind: [v for v in names if v != var] for kind, names in lr["predictors"].items()}
+    return {**cfg, "logistic_regression": lr}
 
 
 def predictor_types(cfg: dict) -> dict[str, str]:
@@ -309,7 +321,7 @@ def vif_table(X: pd.DataFrame) -> pd.DataFrame:
 
 # --- analyses -------------------------------------------------------------
 
-def univariable(df: pd.DataFrame, cfg: dict) -> pd.DataFrame:
+def univariable(df: pd.DataFrame, cfg: dict, variables: list[str] | None = None) -> pd.DataFrame:
     """One cluster-robust logistic regression per predictor, on episodes with that predictor recorded.
 
     Grain: one row per term, plus ``joint_p`` (the variable's joint Wald p-value,
@@ -321,7 +333,7 @@ def univariable(df: pd.DataFrame, cfg: dict) -> pd.DataFrame:
     """
     lr, outcome = cfg["logistic_regression"], cfg["columns"]["outcome"]
     out = []
-    for var in predictor_types(cfg):
+    for var in (variables if variables is not None else predictor_types(cfg)):
         data = df.dropna(subset=[var])
         X, _ = design_matrix(data, [var], cfg)
         try:
@@ -438,3 +450,55 @@ def subgroups(df: pd.DataFrame, predictors: list[str], cfg: dict) -> pd.DataFram
     cols = ["subgroup", "stratum", "status", "n", "events", "n_parameters", "epv", "dropped_terms", "variable",
             "level", "reference", "odds_ratio", "ci_lower", "ci_upper", "p_value", "problems"]
     return pd.concat(out, ignore_index=True).reindex(columns=cols)
+
+
+def period_episodes(episodes: pd.DataFrame, cfg: dict) -> pd.DataFrame:
+    """Episodes whose attributed surgery started on or after ``prophylaxis_period.start``.
+
+    Grain: one row per infection episode (a subset). Episodes with no surgery start
+    are left out and counted in the log.
+    """
+    pp = cfg["logistic_regression"]["prophylaxis_period"]
+    if pp["date_col"] not in episodes.columns:
+        raise ValueError(f"period_episodes: episodes is missing column '{pp['date_col']}'")
+    when = pd.to_datetime(episodes[pp["date_col"]], errors="coerce")
+    kept = episodes[when >= pd.Timestamp(str(pp["start"]))].copy()
+    log.info("period_episodes: %d of %d episodes have surgery start on or after %s (%d with no start date)",
+             len(kept), len(episodes), pp["start"], int(when.isna().sum()))
+    return kept
+
+
+def prophylaxis_period_model(episodes: pd.DataFrame, predictors: list[str],
+                             cfg: dict) -> tuple[pd.DataFrame, dict, pd.DataFrame]:
+    """Prophylaxis estimated on episodes from ``prophylaxis_period.start`` onwards (secondary analysis).
+
+    Parameters
+    ----------
+    episodes : pd.DataFrame
+        One row per infection episode, before ``prepare_model_data`` (sparse levels
+        are merged again within the period, so the counts match the model's data).
+    predictors : list[str]
+        The primary-model predictors (without the prophylaxis variable).
+
+    Returns
+    -------
+    (terms, diagnostics, vif)
+        ``terms``: the univariable prophylaxis fit (model ``prophylaxis_univariable``)
+        and the adjusted model (``prophylaxis_period``), both clustered by patient.
+        If the period data cannot be modelled (e.g. a sparse reference level or
+        separation), ``terms`` and ``vif`` are empty and ``diagnostics['problems']``
+        says why: this secondary model does not stop the run.
+    """
+    var = cfg["logistic_regression"]["prophylaxis_period"]["variable"]
+    model = "prophylaxis_period"
+    sub = period_episodes(episodes, cfg)
+    try:
+        data, merged = prepare_model_data(sub, cfg)
+        uni = univariable(data, cfg, variables=[var]).assign(model="prophylaxis_univariable")
+        terms, diag, vif = multivariable(data, [*predictors, var], cfg, model, clustered=True)
+    except ValueError as err:
+        log.warning("prophylaxis_period_model: not estimable: %s", err)
+        diag = {"model": model, "n_episodes": len(sub), "clustered": True, "problems": f"not estimable: {err}"}
+        return pd.DataFrame(columns=TERM_COLUMNS), diag, pd.DataFrame(columns=["term", "vif", "model", "flagged"])
+    diag["merged_levels"] = "; ".join(f"{r.variable}: {r.level} -> {r.merged_into}" for r in merged.itertuples()) or None
+    return pd.concat([uni[TERM_COLUMNS], terms], ignore_index=True), diag, vif

@@ -43,16 +43,17 @@ listed (v1.3.1). So theatre doses are probably not in iCARE Anon.
 
 - [ ] Ask the iCARE / SDE team: are anaesthetic-record (theatre) drug administrations available
       anywhere, and is ICU prescribing (a separate system) available?
-- [ ] SDE checks (aggregate only):
+- [x] SDE checks (aggregate only), run 2026-11-30 (results kept locally, outside git):
   - % "no recorded prophylaxis" by specialty and by year (capture problems show as whole
     specialties or years near 0% or 100%);
   - timing of the first IV antibacterial relative to surgery start, -24 h to +24 h, all surgeries
     (real prophylaxis gives a spike just before incision);
   - among "no prophylaxis" surgeries, % with any IV antibacterial later in the spell;
   - cardiothoracic separately (post-op ICU, so doses can be missing).
-- [ ] Relabel the group "No recorded prophylaxis" (label only).
-- [ ] Decide how to use it: keep with a stated limitation, restrict to specialties with good
-      capture, or move prophylaxis to a sensitivity analysis.
+- [x] Relabel the group "No recorded prophylaxis" (label only).
+- [x] Decide how to use it: recording jumps from 2019, so prophylaxis is out of the full-cohort
+      models and estimated on surgeries from 2019-01-01 (Table S4; analysis plan decision 38).
+- [ ] SDE: % no recorded prophylaxis by quarter, 2018-2019, to confirm the cut-off date.
 
 ## 3. Ethnicity missingness
 

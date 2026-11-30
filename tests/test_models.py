@@ -234,3 +234,42 @@ def test_univariable_zero_event_level_is_not_estimable_not_a_crash(cfg):
     assert uni.loc[uni["variable"] == "prior_positive_esbl", "odds_ratio"].notna().all()
     with pytest.raises(ValueError, match="no events"):
         multivariable(df, ["prior_positive_esbl", "site"], cfg, "primary", clustered=True)
+
+
+def test_without_predictor_removes_only_that_variable(cfg):
+    from esbl_rf.models import predictor_types, without_predictor
+    var = cfg["logistic_regression"]["prophylaxis_period"]["variable"]
+    reduced = without_predictor(cfg, var)
+    assert set(predictor_types(cfg)) - set(predictor_types(reduced)) == {var}
+    assert var in predictor_types(cfg)            # the original config is not changed
+
+
+def test_prophylaxis_period_model_uses_only_later_surgeries(cfg):
+    from esbl_rf.models import prophylaxis_period_model
+    df = simulated(n=3000)
+    df["surgery_start_dt"] = pd.Timestamp("2016-01-01") + pd.to_timedelta(np.arange(len(df)) % 2400, unit="D")
+    start = pd.Timestamp(cfg["logistic_regression"]["prophylaxis_period"]["start"])
+    terms, diag, vif = prophylaxis_period_model(df, ["prior_positive_esbl", "site"], cfg)
+    assert not diag.get("problems")
+    assert diag["n_episodes"] == int((df["surgery_start_dt"] >= start).sum())
+    assert set(terms["model"]) == {"prophylaxis_univariable", "prophylaxis_period"}
+    assert set(terms.loc[terms["model"] == "prophylaxis_univariable", "variable"]) == {"prophylaxis_group"}
+    assert set(terms.loc[terms["model"] == "prophylaxis_period", "variable"]) == {"prior_positive_esbl", "site",
+                                                                                 "prophylaxis_group"}
+    assert len(vif) == 4
+
+
+def test_prophylaxis_period_model_not_estimable_does_not_stop_the_run(cfg):
+    from esbl_rf.models import prophylaxis_period_model
+    df = simulated()
+    df["surgery_start_dt"] = pd.Timestamp("2016-06-01")          # no episode in the period
+    terms, diag, vif = prophylaxis_period_model(df, ["prior_positive_esbl"], cfg)
+    assert terms.empty and vif.empty and diag["n_episodes"] == 0
+    assert diag["problems"].startswith("not estimable")
+
+
+def test_table_s4_says_why_when_not_estimable(cfg):
+    from esbl_rf.export import prophylaxis_period_display
+    diag = pd.DataFrame([{"model": "prophylaxis_period", "n_episodes": 0, "problems": "not estimable: no episodes"}])
+    table, notes = prophylaxis_period_display(pd.DataFrame(columns=["model", "variable"]), diag, cfg)
+    assert len(table) == 1 and "not estimable" in notes[0]

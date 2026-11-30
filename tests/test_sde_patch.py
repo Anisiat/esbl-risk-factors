@@ -9,15 +9,15 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import sde_patch_2026_11_30 as patch  # noqa: E402
 
 
-def test_embedded_new_files_match_the_repo():
-    for rel, content in patch.NEW_FILES.items():
-        assert (ROOT / rel).read_text() == content, f"{rel}: re-embed it in sde_patch_2026_11_30.py"
+def test_embedded_new_files_match_the_commit_they_came_from():
+    for rel, content in patch.NEW_FILES.items():   # later versions reach the SDE through later patches
+        assert _git_show(f"9a9cce0:{rel}") == content, f"{rel}: re-embed it in sde_patch_2026_11_30.py"
 
 
 def test_repo_already_has_every_change():
     _, report, failures = patch.plan(ROOT)
     assert not failures
-    assert all("already done" in line for line in report), report
+    assert all("already done" in line for line in report if "new file" not in line), report
 
 
 GENITAL_VARIANTS = [
@@ -56,7 +56,8 @@ def test_genital_line_variants_are_patched(tmp_path, variant):
     assert genital[0].count(r"\bvagina\b") == 1
 
 
-PROPHYLAXIS_FILES = ["config.yaml", "src/esbl_rf/export.py", "src/esbl_rf/models.py", "src/esbl_rf/steps.py"]
+MODELS_FILES = ["config.yaml", "src/esbl_rf/export.py", "src/esbl_rf/models.py", "src/esbl_rf/steps.py",
+                "scripts/check_prophylaxis_capture.py"]
 
 
 def _git_show(ref_path):
@@ -64,17 +65,17 @@ def _git_show(ref_path):
     return subprocess.run(["git", "show", ref_path], cwd=ROOT, capture_output=True, text=True, check=True).stdout
 
 
-def test_prophylaxis_patch_turns_its_base_into_its_head(tmp_path):
-    """Generated patch: applied to the files at 9a74334 it gives exactly the files at c8c2c0a."""
-    import sde_patch_2026_11_30_prophylaxis as proph
-    for rel in PROPHYLAXIS_FILES:
+def test_models_patch_turns_its_base_into_its_head(tmp_path):
+    """Generated patch: applied to the files at 9a74334 it gives exactly the files at 96c28b3."""
+    import sde_patch_2026_11_30_models as proph
+    for rel in MODELS_FILES:
         (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / rel).write_text(_git_show(f"9a74334:{rel}"))
     texts, report, failures = proph.plan(tmp_path)
     assert not failures, failures
     assert all("will change" in line for line in report), report
-    for rel in PROPHYLAXIS_FILES:
-        assert "\n".join(texts[tmp_path / rel]) + "\n" == _git_show(f"c8c2c0a:{rel}"), rel
+    for rel in MODELS_FILES:
+        assert "\n".join(texts[tmp_path / rel]) + "\n" == _git_show(f"96c28b3:{rel}"), rel
     for path, lines in texts.items():              # and then it is a no-op
         path.write_text("\n".join(lines) + "\n")
     _, report, failures = proph.plan(tmp_path)

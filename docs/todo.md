@@ -29,7 +29,7 @@ is not an infection.
 - [ ] Decide (study definition change): add screening culture codes to `screening.culture_codes`
       and screening sites (e.g. recs, groin, perineum) to the screening site list, so they drop out
       at the flowchart step "non-screening samples".
-- [ ] Sensitivity analysis: model without `other`-site episodes.
+- [x] Sensitivity analysis: model without `other`-site episodes (Table S5, decision 39).
 - [ ] Footnote listing what `other` contains (names only, no counts < 5).
 
 ## 2. Prophylaxis capture
@@ -53,15 +53,16 @@ listed (v1.3.1). So theatre doses are probably not in iCARE Anon.
 - [x] Relabel the group "No recorded prophylaxis" (label only).
 - [x] Decide how to use it: recording jumps from 2019, so prophylaxis is out of the full-cohort
       models and estimated on surgeries from 2019-01-01 (Table S4; analysis plan decision 38).
-- [ ] SDE: % no recorded prophylaxis by quarter, 2018-2019, to confirm the cut-off date.
+- [ ] SDE: % no recorded prophylaxis by quarter, 2018-2019, to confirm the cut-off date
+      (table 6 of `python scripts/check_prophylaxis_capture.py`).
 
 ## 3. Ethnicity missingness
 
 Complete-case models lose about a fifth of episodes, mostly through ethnicity. Missingness is
 similar in ESBL and non-ESBL episodes (a good sign).
 
-- [ ] Sensitivity analysis: ethnicity "missing" as its own category, and/or multiple imputation
-      (statsmodels `MICE`, so no new package). Decide which.
+- [x] Sensitivity analysis: ethnicity "missing" as its own category (Table S5, decision 39).
+      Multiple imputation not chosen (statsmodels has no multinomial imputation for ethnicity).
 
 ## 4. Interpretation notes for the discussion
 
@@ -71,7 +72,7 @@ similar in ESBL and non-ESBL episodes (a good sign).
 
 ## 5. Small fixes
 
-- [ ] `level_labels`: add `genital: Genital` (shows in lower case in Table 1 and Table 2).
+- [x] `level_labels`: add `genital: Genital` (shows in lower case in Table 1 and Table 2).
 - [ ] Sex: fewer than 5 missing forces secondary suppression of the whole Male row. Report
       "Female, n (%)" only, or another layout that needs no suppression.
 - [ ] Flowchart footnote: counts rounded to the nearest 5 (so they differ slightly from Table 1).

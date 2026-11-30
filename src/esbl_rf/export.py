@@ -244,6 +244,45 @@ def prophylaxis_period_display(terms: pd.DataFrame, diagnostics: pd.DataFrame,
     return pd.DataFrame(rows, columns=cols), notes
 
 
+# --- Table S5: sensitivity analyses ------------------------------------------
+
+def sensitivity_display(terms: pd.DataFrame, diagnostics: pd.DataFrame, cfg: dict) -> tuple[pd.DataFrame, list[str]]:
+    """Primary-model aORs next to each sensitivity model's (``sens_*`` models), by term.
+
+    Grain: one display row per continuous/binary predictor, categorical variable header
+    and level (levels found only in a sensitivity model, e.g. Missing, are added).
+    """
+    refs, thr = cfg["logistic_regression"]["reference_levels"], cfg["suppression_threshold"]
+    d = diagnostics.set_index("model")
+    names = ["primary", *[m for m in d.index if str(m).startswith("sens_")]]
+    titles = {"primary": "Primary aOR (95% CI)"}
+    for m in names[1:]:
+        titles[m] = ("Without site " + level_label(cfg, m[len("sens_no_"):-len("_site")]) if m.startswith("sens_no_")
+                     else f"{var_label(cfg, m[len('sens_'):-len('_missing')])} missing as a category") + " aOR (95% CI)"
+    t = terms[terms["model"].isin(names)].assign(level=lambda x: x["level"].fillna(""))
+    est = {m: t[t["model"] == m].set_index(["variable", "level"]) for m in names}
+    rows = []
+    for var in t.loc[t["model"] == "primary", "variable"].drop_duplicates():
+        levels = list(dict.fromkeys(t.loc[t["variable"] == var, "level"]))
+        cell = lambda m, k: (fmt_or(*est[m].loc[k, ["odds_ratio", "ci_lower", "ci_upper"]])  # noqa: E731
+                             if k in est[m].index else DASH)
+        if levels == [""]:
+            rows.append([var_label(cfg, var)] + [cell(m, (var, "")) for m in names])
+            continue
+        rows.append([f"{var_label(cfg, var)} (ref: {level_label(cfg, refs[var])})"] + [""] * len(names))
+        rows += [[f"  {level_label(cfg, lvl)}"] + [cell(m, (var, lvl)) for m in names] for lvl in levels]
+    count = lambda v: suppress_counts(pd.Series([v]), thr)[0]  # noqa: E731
+    notes = ["Primary model refitted with the same predictors; complete cases, patient-clustered standard errors."]
+    for m in names:
+        if isinstance(d.at[m, "problems"], str) and d.at[m, "problems"].startswith("not estimable"):
+            notes.append(f"{titles[m].replace(' aOR (95% CI)', '')}: {d.at[m, 'problems']}.")
+        else:
+            notes.append(f"{titles[m].replace(' aOR (95% CI)', '')}: {count(d.at[m, 'n_used'])} episodes, "
+                         f"{count(d.at[m, 'events'])} ESBL-positive; EPV {d.at[m, 'epv']:.1f}.")
+    notes.append("A dash: level absent from that model.")
+    return pd.DataFrame(rows, columns=["Variable", *[titles[m] for m in names]]), notes
+
+
 # --- codes and definitions (RECORD 6.1, 7.1) -----------------------------
 
 def _join(values) -> str:

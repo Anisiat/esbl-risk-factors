@@ -273,3 +273,35 @@ def test_table_s4_says_why_when_not_estimable(cfg):
     diag = pd.DataFrame([{"model": "prophylaxis_period", "n_episodes": 0, "problems": "not estimable: no episodes"}])
     table, notes = prophylaxis_period_display(pd.DataFrame(columns=["model", "variable"]), diag, cfg)
     assert len(table) == 1 and "not estimable" in notes[0]
+
+
+def test_sensitivity_models_drop_site_and_add_missing_level(cfg):
+    from esbl_rf.models import sensitivity_models
+    df = simulated()
+    df.loc[df.index[:200], "ethnicity_desc"] = np.nan
+    df["site"] = np.where(np.arange(len(df)) % 10 == 0, "other", df["site"])
+    preds = ["prior_positive_esbl", "site", "ethnicity_desc"]
+    terms, diags, vifs = sensitivity_models(df, df, preds, cfg)
+    by = {d["model"]: d for d in diags}
+    assert set(by) == {"sens_no_other_site", "sens_ethnicity_desc_missing"}
+    assert by["sens_no_other_site"]["n_episodes"] == int((df["site"] != "other").sum())
+    assert by["sens_ethnicity_desc_missing"]["n_used"] == len(df)      # nobody lost to missing ethnicity
+    eth = pd.concat(terms).query("model == 'sens_ethnicity_desc_missing' and variable == 'ethnicity_desc'")
+    assert "missing" in set(eth["level"])
+    no_other = pd.concat(terms).query("model == 'sens_no_other_site' and variable == 'site'")
+    assert "other" not in set(no_other["level"])
+
+
+def test_sensitivity_skips_missing_level_when_variable_not_in_model(cfg):
+    from esbl_rf.models import sensitivity_models
+    df = simulated()
+    terms, diags, vifs = sensitivity_models(df, df, ["prior_positive_esbl", "site"], cfg)
+    assert [d["model"] for d in diags] == ["sens_no_other_site"]
+
+
+def test_secondary_model_failure_is_reported_not_raised(cfg):
+    from esbl_rf.models import secondary_model
+    df = simulated()
+    df["prior_positive_esbl"] = df["esbl_status"].astype(float)       # perfect separation
+    terms, diag, vif = secondary_model(df, ["prior_positive_esbl"], cfg, "sens_x")
+    assert terms.empty and diag["problems"].startswith("not estimable")

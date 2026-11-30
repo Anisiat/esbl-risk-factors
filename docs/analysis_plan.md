@@ -282,14 +282,20 @@ multivariable model).
    cluster-robust SEs by patient (`statsmodels`, `cov_type="cluster"`).
 5. **Sensitivity:** same model, restricted to the first eligible episode per
    patient (earliest first culture), chosen before complete-case
-   filtering; ordinary SEs (one episode per patient).
+   filtering; ordinary SEs (one episode per patient). Further sensitivity
+   models (decided 2026-11-30, decision 39; `logistic_regression.sensitivity`,
+   Table S5), same predictors, clustered SEs: without episodes whose site
+   (before sparse merging) is `other`; ethnicity missing as its own category.
+   A model that cannot be fitted is reported in Table S5, not fatal.
 6. **Exploratory subgroups:** by surgical specialty and by specimen site;
    report n, events and EPV per stratum; skip strata with EPV below
    `config.yaml: min_subgroup_epv` (5, decided 2026-11-23) and report them as
    not estimable; flag strata with EPV 5–9 as unstable. EPV counts model
    parameters (each dummy level), not variables.
 7. **Missing data:** complete-case analysis. Report the sequential
-   complete-case loss per variable.
+   complete-case loss per variable. Sensitivity (decided 2026-11-30,
+   decision 39): ethnicity missing as its own category (missing-indicator
+   method), Table S5.
 8. **Diagnostics:** EPV overall; VIFs for all model terms (flag > 5);
    sparse categories collapsed per `config.yaml` with the collapse logged.
    Sparse rule (decided 2026-11-24): a non-reference level with fewer than 10
@@ -560,3 +566,13 @@ VIF, and the variables dropped or collapsed.
     misclassification). Open: the cut-off may move if a by-quarter check of
     2018-2019 shows a sharp changeover date. Table 1 still describes
     prophylaxis for all episodes.
+39. Sensitivity analyses added (decided 2026-11-30), Table S5: (a) the primary
+    model without episodes whose specimen site is `other` before sparse merging
+    (the group mixes unclassifiable samples; sparse levels merged into `other`
+    stay in); (b) ethnicity missing as its own category instead of
+    complete-case (missing-indicator method). (b) keeps the episodes lost to
+    missing ethnicity, but the missing-indicator method is known to give biased
+    estimates in general unless missingness is unrelated to the other
+    predictors, so it is a robustness check, not a replacement for the primary
+    analysis; multiple imputation was not chosen (statsmodels has no
+    multinomial imputation for a categorical variable).

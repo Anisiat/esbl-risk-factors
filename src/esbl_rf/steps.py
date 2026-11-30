@@ -18,12 +18,14 @@ from esbl_rf.comorbidity import add_comorbidities
 from esbl_rf.demographics import attach_demographics, clean_demographics, merge_sparse_ethnicity
 from esbl_rf.eligibility import eligibility_flags, exclude_screening_samples
 from esbl_rf.export import (definitions_table, diagnostics_display, flowchart_display, forest_plot,
-                             prophylaxis_period_display, subgroup_display, table1_display, table2_display, write_tables)
+                             prophylaxis_period_display, sensitivity_display, subgroup_display, table1_display,
+                             table2_display, write_tables)
 from esbl_rf.episodes import aggregate_episodes, assign_infection_episodes, exclude_episodes_without_status
 from esbl_rf.exposures import flag_prior_esbl, flag_prior_inpatient
 from esbl_rf.io import read_checkpoint, read_lookup, read_raw, write_checkpoint
 from esbl_rf.models import (complete_case_loss, first_episode_per_patient, multivariable, prepare_model_data,
-                            prophylaxis_period_model, select_predictors, subgroups, univariable, without_predictor)
+                            prophylaxis_period_model, select_predictors, sensitivity_models, subgroups, univariable,
+                            without_predictor)
 from esbl_rf.outcome import build_ast_rules, label_esbl_status
 from esbl_rf.sites import group_specimen_site
 from esbl_rf.surgery import add_surgery_length, attribute_surgery, check_specialty, clean_surgeries, map_specialty
@@ -263,13 +265,15 @@ def run_models(cfg: dict) -> pd.DataFrame:
     if period["enabled"]:
         proph, proph_diag, proph_vif = prophylaxis_period_model(episodes, chosen, cfg)
         diagnostics = pd.concat([diagnostics, pd.DataFrame([proph_diag])], ignore_index=True)
+    s_terms, s_diags, s_vifs = sensitivity_models(episodes, data, chosen, full_cfg)
+    diagnostics = pd.concat([diagnostics, pd.DataFrame(s_diags)], ignore_index=True)
 
     outputs = {
         "model_univariable": uni,
         "model_selection": selection,
-        "model_terms": pd.concat([primary, sens, proph], ignore_index=True),
+        "model_terms": pd.concat([primary, sens, proph, *s_terms], ignore_index=True),
         "model_diagnostics": diagnostics,
-        "model_vif": pd.concat([primary_vif, sens_vif, proph_vif], ignore_index=True),
+        "model_vif": pd.concat([primary_vif, sens_vif, proph_vif, *s_vifs], ignore_index=True),
         "model_complete_case": complete_case_loss(data, chosen, full_cfg),
         "model_subgroups": subgroups(data, chosen, full_cfg),
         "model_merged_levels": merged,
@@ -297,6 +301,7 @@ def run_export(cfg: dict) -> pd.DataFrame:
         "table_s3_subgroups": subgroup_display(models["model_subgroups"], cfg),
         "table_s_definitions": definitions_table(cfg),
     }
+    tables["table_s5_sensitivity"] = sensitivity_display(models["model_terms"], models["model_diagnostics"], cfg)
     if cfg["logistic_regression"]["prophylaxis_period"]["enabled"]:
         tables["table_s4_prophylaxis"] = prophylaxis_period_display(models["model_terms"],
                                                                     models["model_diagnostics"], cfg)

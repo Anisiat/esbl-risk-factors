@@ -16,6 +16,7 @@ Unchanged lines around each edit are given so you can find the spot.
 - [ ] 9. keep 'other' site episodes + new site patterns + flowchart reset: config.yaml, steps.py, run_all.py
 - [ ] 10. why is tfc missing: config.yaml, surgery.py, steps.py (or run the quick check in 10d first, no typing)
 - [ ] 11. univariable 'not estimable' instead of stopping (models.py); definitions text (export.py, optional); cefalexin query (SQL, only if re-run)
+- [ ] 14. uncoded screens + site words: config.yaml, eligibility.py (steps.py, export.py optional)
 - [ ] SQL `00_params.sql` / `AT_PARAMS` git_hash: set to the main commit after this round
 
 ---
@@ -455,3 +456,65 @@ with these three, in this order:
     - {label: wound, pattern: '\babdomen\b|\babdominal\b|\bback\b|\bneck\b|\bchest\b|\bbreast\b|\btoe\b|\bfoot\b|\bshin\b|\bsacral\b|\bsacrum\b|\bumbilicus\b|\bumbilical\b|\bstoma\b'}
 ```
 Single quotes only, and a `|` between every `\b...\b` word. Then re-run everything.
+
+---
+
+## 14. Exclude uncoded screens and unspecified swabs; more site words (decided 2026-11-30)
+
+**14a. `config.yaml`**, section `sample_eligibility: screening:`. After the line
+`    rectal_sites: [rectal swab, rectum, rectal]` add (four-space indent, same as it):
+```yaml
+    uncoded_sites: [recs, groin, perineum, perineal swab, nose, nose swab, nostril, throat, throat swab, swab, none]
+```
+
+**14b. `config.yaml`**, section `sites: groups:`.
+- On the `genital` line, before the closing `'}`, add `|\bpenis\b|\bglans\b|\bbartholin\b`.
+- After the line `    - {label: drain, pattern: '\bbiliary\b|\baspirate\b'}` add a new line:
+```yaml
+    - {label: tips_devices, pattern: '\bdevice\b|\bstent\b'}
+```
+- On the last `wound` line, before the closing `'}`, add
+  `|\bleg\b|\bthigh\b|\btibia\b|\barm\b|\bhip\b|\bwrist\b|\bbuttock\b`.
+
+**14c. `src/esbl_rf/eligibility.py`**, function `exclude_screening_samples`. Replace these
+four lines at the end of the function:
+```python
+    is_screen = (norm(cols["culture_code"]).isin([c.lower() for c in screening["culture_codes"]])
+                 | norm(cols["site"]).isin([s.lower() for s in screening["rectal_sites"]])).fillna(False).astype(bool)
+    log.info("exclude_screening_samples: %d of %d samples are screens", int(is_screen.sum()), len(samples))
+    return samples[~is_screen].copy()
+```
+with:
+```python
+    code, site = norm(cols["culture_code"]), norm(cols["site"])
+    is_screen = (code.isin([c.lower() for c in screening["culture_codes"]])
+                 | site.isin([s.lower() for s in screening["rectal_sites"]])).fillna(False).astype(bool)
+    uncoded = code.isna() | code.isin(["", "none"])
+    vague_site = site.fillna("none").replace("", "none").isin([s.lower() for s in screening["uncoded_sites"]])
+    is_uncoded_screen = (uncoded & vague_site & ~is_screen).fillna(False).astype(bool)
+    log.info("exclude_screening_samples: %d of %d samples are screens by code or rectal site; "
+             "%d more have no culture code and a screen or unspecified site",
+             int(is_screen.sum()), len(samples), int(is_uncoded_screen.sum()))
+    return samples[~(is_screen | is_uncoded_screen)].copy()
+```
+
+**14d. `src/esbl_rf/steps.py`** (flowchart label, optional but keeps the flowchart honest):
+```python
+    record_step(cfg, "non-screening samples", samples)
+```
+becomes
+```python
+    record_step(cfg, "non-screening samples (screens and unspecified swabs excluded)", samples)
+```
+
+**14e. `src/esbl_rf/export.py`** (definitions table, optional). After the line ending
+`sites {_join(se['screening']['rectal_sites'])}"),` add (eight-space indent):
+```python
+        ("Samples", "Screening or unspecified samples excluded",
+         "No culture code and site " + _join(se['screening']['uncoded_sites'])),
+```
+
+**Check after the run** (aggregates only):
+- run log: the new `exclude_screening_samples` line gives the number of uncoded samples removed;
+- `es['site_grouped'].value_counts()`: `other` should be small (eye, CSF, mouth, skin, prostate, pelvis);
+- episode level: `ep.groupby('site')['esbl_status'].agg(['size','mean']).round(2)`.

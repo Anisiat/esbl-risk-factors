@@ -4,9 +4,9 @@ The patch script carries every changed hunk as (old lines, new lines) and applie
 the SDE copy of the code, all or nothing, like ``sde_patch_2026_11_30.py``. Use it when a
 change is too long to type and the SDE copy cannot be replaced by a new bundle.
 
-    python scripts/make_sde_patch.py <base> <head> scripts/sde_patch_<name>.py [--paths config.yaml src scripts]
+    python scripts/make_sde_patch.py <base> <head> scripts/sde_patch_<name>.py [--paths config.yaml src]
 
-Only ``--paths`` are included (default: config.yaml, src, scripts); tests and docs are not
+Only ``--paths`` are included (default: config.yaml, src); tests, docs and scripts are not
 needed in the SDE. A new file is embedded whole. A deleted file is refused.
 """
 from __future__ import annotations
@@ -178,7 +178,7 @@ def main() -> int:
     parser.add_argument("base")
     parser.add_argument("head")
     parser.add_argument("out", type=Path)
-    parser.add_argument("--paths", nargs="+", default=["config.yaml", "src", "scripts"])
+    parser.add_argument("--paths", nargs="+", default=["config.yaml", "src"])
     args = parser.parse_args()
     suffix = ".bak_" + args.out.stem.replace("sde_patch_", "")
     text = build(args.base, args.head, args.paths, args.out.name, suffix)

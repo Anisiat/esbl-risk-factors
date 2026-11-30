@@ -235,6 +235,8 @@ def definitions_table(cfg: dict) -> tuple[pd.DataFrame, list[str]]:
                               "(including after discharge)"),
         ("Samples", "Screening samples excluded",
          f"Culture codes {_join(se['screening']['culture_codes'])}; sites {_join(se['screening']['rectal_sites'])}"),
+        ("Samples", "Screening or unspecified samples excluded",
+         "No culture code and site " + _join(se['screening']['uncoded_sites'])),
     ]
     words: dict[str, list[str]] = {}            # a label can have several patterns (body-location rules last)
     for g in cfg["sites"]["groups"]:

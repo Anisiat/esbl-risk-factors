@@ -87,7 +87,7 @@ def run_cohort_samples(cfg: dict) -> pd.DataFrame:
     record_step(cfg, "samples collected in infection spells", samples)
 
     samples = exclude_screening_samples(samples, cfg)
-    record_step(cfg, "non-screening samples", samples)
+    record_step(cfg, "non-screening samples (screens and unspecified swabs excluded)", samples)
 
     samples = add_surgery_length(attribute_surgery(samples, clean_surgeries(surgeries, cfg), cfg), cfg)
     flags = eligibility_flags(samples, cfg)

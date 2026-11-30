@@ -464,6 +464,7 @@ Single quotes only, and a `|` between every `\b...\b` word. Then re-run everythi
 **Quicker: import `scripts/sde_patch_2026_11_30.py` into the SDE `scripts/` folder and run
 `python scripts/sde_patch_2026_11_30.py` (check), then `... --apply`.** It makes 14a-14f and
 writes nothing if any old line is not found. Type by hand only what it reports as a problem.
+It also creates `scripts/check_prophylaxis_capture.py`: run it after `run_all.py` (aggregate tables).
 
 **14a. `config.yaml`**, section `sample_eligibility: screening:`. After the line
 `    rectal_sites: [rectal swab, rectum, rectal]` add (four-space indent, same as it):
